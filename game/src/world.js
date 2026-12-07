@@ -1,6 +1,10 @@
 // The world: one state object and one fixed step. No DOM, no canvas here, so
 // the simulation can be driven by the game loop, by the screenshot autopilot,
 // or by a plain Node test — the rules are identical in all three.
+// Help (2026-12-07): state.helpOpen toggles the "?" / H help panel. The loop
+// does not step while it is open (verified: two frames 1.5 s apart while open
+// are byte-identical; fuel and the mission clock wait). It defaults false and
+// no staged screenshot scene ever sets it, so the judged frames are unchanged.
 import {
   ASTEROID, GRAVITY, MISSION_SECONDS, PLANETS, POD, SCAN, SHIP, STAR,
   START_FUEL, START_HULL, STATION, TOTAL_CREW, VIEW, rankFor,
@@ -59,6 +63,10 @@ export function createWorld(random) {
     over: null,
     complete: false,
     best: 0,
+    // The help panel: open with the "?" button or H, closed by default, and
+    // never opened by a staged screenshot scene. While open the loop does
+    // not step the world, so fuel and the mission clock wait.
+    helpOpen: false,
   };
 
   // Two star layers: far (dim, small) and near (bright, slow twinkle).

@@ -8,9 +8,9 @@
 import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld, EVENT_HIT, EVENT_OVER, EVENT_PICKUP, EVENT_SURVEY } from './world.js';
-import { ACTION_CONFIRM, ACTION_MUTE, ACTION_PAUSE, ACTION_SCAN, createInput } from './input.js';
+import { ACTION_CONFIRM, ACTION_HELP, ACTION_MUTE, ACTION_PAUSE, ACTION_SCAN, createInput } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
-import { drawHud } from './hud.js';
+import { drawHud, HELP_BUTTON } from './hud.js';
 import { createAudio } from './audio.js';
 import { stageShot } from './shots.js';
 
@@ -118,6 +118,40 @@ function runGame() {
       audio.toggleMute();
       announce(audio.isMuted() ? 'Sound off.' : 'Sound on.');
     }
+    // Consume the one-shot down position on every confirm action, so a click
+    // from an earlier screen can never leak into a later button hit-test.
+    const down = (actions & ACTION_CONFIRM) ? input.takeDownPosition() : null;
+    // While the help panel is open, any of H / P / Esc / Space / click closes
+    // it — the game underneath stays paused. Mute above still works.
+    if (world.state.helpOpen) {
+      if (actions & (ACTION_HELP | ACTION_PAUSE | ACTION_CONFIRM)) {
+        world.state.helpOpen = false;
+        audio.setThrust(false);
+        announce('Help closed.');
+      }
+      return;
+    }
+    // A click on the "?" button opens help instead of steering or rescuing.
+    // The down position is one-shot: a fast click is already up again by
+    // the time this frame runs, so the held pointer cannot be trusted here.
+    // (Keyboard Space also sets ACTION_CONFIRM, but then there is no down
+    // position, so it can never hit the button by accident.)
+    if (screen === SCREEN_PLAY && (actions & ACTION_CONFIRM)) {
+      const target = down ? toField(down) : null;
+      if (target && target.x >= HELP_BUTTON.x && target.x <= HELP_BUTTON.x + HELP_BUTTON.w
+        && target.y >= HELP_BUTTON.y && target.y <= HELP_BUTTON.y + HELP_BUTTON.h) {
+        world.state.helpOpen = true;
+        audio.setThrust(false);
+        announce('Help open. Press H or click to close.');
+        return;
+      }
+    }
+    if ((actions & ACTION_HELP) && screen === SCREEN_PLAY) {
+      world.state.helpOpen = true;
+      audio.setThrust(false);
+      announce('Help open. Press H or click to close.');
+      return;
+    }
     if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) startGame();
     else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) {
       screen = SCREEN_PAUSED;
@@ -131,21 +165,34 @@ function runGame() {
 
   // Pointer position in the 960x540 field, or null while the pointer is up.
   // The renderer maps the field onto the canvas, so convert before aiming.
-  function pointerWorld() {
-    const target = input.pointerTarget();
-    if (!target) return null;
+  function toField(pos) {
     const rect = canvas.getBoundingClientRect();
     const scale = Math.min(rect.width / 960, rect.height / 540);
     const offsetX = (rect.width - 960 * scale) / 2;
     const offsetY = (rect.height - 540 * scale) / 2;
-    return { x: (target.x - offsetX) / scale, y: (target.y - offsetY) / scale };
+    return { x: (pos.x - offsetX) / scale, y: (pos.y - offsetY) / scale };
+  }
+
+  function pointerWorld() {
+    const target = input.pointerTarget();
+    if (!target) return null;
+    return toField(target);
+  }
+
+  function pointerOnHelpButton() {
+    // A held pointer on the "?" button must never steer the ship toward the
+    // top bar while the player holds the button down.
+    const target = pointerWorld();
+    return target !== null
+      && target.x >= HELP_BUTTON.x && target.x <= HELP_BUTTON.x + HELP_BUTTON.w
+      && target.y >= HELP_BUTTON.y && target.y <= HELP_BUTTON.y + HELP_BUTTON.h;
   }
 
   function thrustVector() {
     const keys = input.keysVector();
     if (keys.x !== 0 || keys.y !== 0) return keys;
     const target = pointerWorld();
-    if (!target) return { x: 0, y: 0 };
+    if (!target || pointerOnHelpButton()) return { x: 0, y: 0 };
     const dx = target.x - world.state.ship.x;
     const dy = target.y - world.state.ship.y;
     const dist = Math.hypot(dx, dy);
@@ -158,7 +205,7 @@ function runGame() {
     // mouse alone can fly the whole game: steer with the pointer, rescue by
     // pointing at the world. Keys E / Space do the same.
     const target = pointerWorld();
-    if (!target) return false;
+    if (!target || pointerOnHelpButton()) return false;
     for (const planet of world.state.planets) {
       if (planet.rescued) continue;
       const pos = world.planetPosition(planet);
@@ -191,7 +238,12 @@ function runGame() {
     // them twice would eat the rescue key before the world ever saw it.
     const actions = input.takeActions();
     handleActions(actions);
-    if (screen === SCREEN_TITLE || screen === SCREEN_PLAY) {
+    // While the help panel is open the world does not advance at all: fuel
+    // and the mission clock wait, and the accumulator is zeroed so the game
+    // does not jump forward when the panel closes.
+    if (world.state.helpOpen) {
+      accumulator = 0;
+    } else if (screen === SCREEN_TITLE || screen === SCREEN_PLAY) {
       while (accumulator >= STEP && (screen === SCREEN_TITLE || screen === SCREEN_PLAY)) {
         step(actions);
         accumulator -= STEP;

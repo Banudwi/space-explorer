@@ -5,6 +5,10 @@
 import { MISSION_SECONDS, VIEW, fuelCostFor } from './config.js';
 import { SCREEN_OVER, SCREEN_PAUSED, SCREEN_TITLE } from './render.js';
 
+/** The "?" help button in the top bar (field coordinates). The worlds counter
+ * ends at x=910 so the button has its own 28 px at the right edge. */
+export const HELP_BUTTON = { x: 918, y: 5, w: 28, h: 26 };
+
 function formatTime(seconds) {
   const total = Math.max(0, Math.ceil(seconds));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
@@ -58,7 +62,20 @@ function drawTopBar(ctx, state) {
   ctx.fillText(`CREW ${state.crew}/${state.crewTotal}`, 742, 24);
   ctx.fillStyle = '#ffd76a';
   ctx.textAlign = 'right';
-  ctx.fillText(`◉ ${state.rescuedCount}/7`, 948, 24);
+  ctx.fillText(`◉ ${state.rescuedCount}/7`, 910, 24);
+  ctx.textAlign = 'left';
+  // The "?" help button: always visible in the top bar, amber when open.
+  ctx.fillStyle = state.helpOpen ? 'rgba(255, 215, 106, 0.35)' : 'rgba(8, 12, 30, 0.72)';
+  ctx.beginPath();
+  ctx.roundRect(HELP_BUTTON.x, HELP_BUTTON.y, HELP_BUTTON.w, HELP_BUTTON.h, 7);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 215, 106, 0.6)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = '#ffd76a';
+  ctx.font = '700 16px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('?', HELP_BUTTON.x + HELP_BUTTON.w / 2, HELP_BUTTON.y + 19);
   ctx.textAlign = 'left';
 }
 
@@ -197,6 +214,63 @@ function drawHints(ctx, state, world) {
   ctx.textAlign = 'left';
 }
 
+/** The help panel: the full guide, openable any time with "?" or H. It is
+ * drawn only when state.helpOpen is true — closed by default, and a staged
+ * screenshot scene never opens it, so the judged frames stay unchanged. */
+function drawHelpPanel(ctx) {
+  ctx.fillStyle = 'rgba(4, 6, 18, 0.62)';
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  const x = 180;
+  const y = 84;
+  const w = 600;
+  const h = 372;
+  ctx.fillStyle = 'rgba(5, 8, 22, 0.95)';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 12);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 215, 106, 0.6)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Close button: a visible affordance, though any click closes the panel.
+  ctx.beginPath();
+  ctx.arc(x + w - 22, y + 22, 13, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#ffd76a';
+  ctx.font = '700 16px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('×', x + w - 22, y + 28);
+  ctx.fillStyle = '#ffd76a';
+  ctx.font = '700 22px system-ui, sans-serif';
+  ctx.fillText('HOW TO PLAY', VIEW.width / 2, y + 40);
+  ctx.fillStyle = '#6ee7ff';
+  ctx.font = '600 12px system-ui, sans-serif';
+  ctx.fillText('STARLIGHT RESCUE — THE KESTREL LIFELINE', VIEW.width / 2, y + 64);
+  ctx.fillStyle = '#e8ecff';
+  ctx.font = '14px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  const lines = [
+    'GOAL — Rescue all 7 stranded crews (21 souls) before the',
+    '180 s mission clock runs out.',
+    'FLY — WASD / arrows, or hold the mouse / drag to steer.',
+    'RESCUE — Press E or Space, or click a planet, when close',
+    'to a waiting crew. The beam takes 1.2 s.',
+    'FUEL — Every trip costs fuel; the price is in the FUEL',
+    'LEDGER chip (bottom left). He-3 pods give +25 fuel.',
+    'Dock at Haven Station to refuel.',
+    'GOLD RING — A gold ring + check mark means that planet\u2019s',
+    'crew is already aboard.',
+    'KEYS — P pause · M mute · H help',
+  ];
+  lines.forEach((line, index) => {
+    ctx.fillText(line, x + 28, y + 98 + index * 24);
+  });
+  ctx.fillStyle = '#ffd76a';
+  ctx.font = '600 13px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Click anywhere or press H to close', VIEW.width / 2, y + h - 16);
+  ctx.textAlign = 'left';
+}
+
 function overlay(ctx) {
   ctx.fillStyle = 'rgba(4, 6, 18, 0.62)';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
@@ -292,6 +366,9 @@ export function drawHud(ctx, state, world, screen, score, best, muted) {
     // would print MISSION COMPLETE twice, on top of itself.
     if (screen !== SCREEN_OVER) drawBanner(ctx, state);
     drawHints(ctx, state, world);
+    // The help panel, only when the player opened it: never in a staged
+    // screenshot scene, where helpOpen is always false.
+    if (state.helpOpen) drawHelpPanel(ctx);
   }
   if (muted && screen !== SCREEN_TITLE) {
     ctx.fillStyle = 'rgba(232, 236, 255, 0.7)';

@@ -5,6 +5,7 @@ export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
 export const ACTION_SCAN = 4;
 export const ACTION_MUTE = 8;
+export const ACTION_HELP = 16;
 
 const KEYMAP = {
   ArrowUp: 'up', KeyW: 'up',
@@ -19,12 +20,18 @@ export function createInput(canvas) {
   // Pointer target in canvas CSS pixels; null while the pointer is up.
   let pointer = null;
   let pointerDown = false;
+  // Where the pointer went down most recently (canvas CSS pixels). A fast
+  // click is down and up again before the next frame runs, so the held
+  // pointer above is already gone by then — the down position is kept as a
+  // one-shot so a click on a HUD button is never lost.
+  let downPos = null;
 
   function press(code) {
     if (code === 'Space' || code === 'Enter') actions |= ACTION_CONFIRM;
     if (code === 'KeyP' || code === 'Escape') actions |= ACTION_PAUSE;
     if (code === 'KeyE') actions |= ACTION_SCAN;
     if (code === 'KeyM') actions |= ACTION_MUTE;
+    if (code === 'KeyH') actions |= ACTION_HELP;
   }
 
   window.addEventListener('keydown', (event) => {
@@ -53,6 +60,7 @@ export function createInput(canvas) {
   canvas.addEventListener('pointerdown', (event) => {
     pointerDown = true;
     setPointer(event);
+    downPos = { x: pointer.x, y: pointer.y };
     actions |= ACTION_CONFIRM;
     canvas.setPointerCapture(event.pointerId);
   });
@@ -85,6 +93,12 @@ export function createInput(canvas) {
     },
     pointerTarget() {
       return pointerDown ? pointer : null;
+    },
+    /** Position of the most recent pointerdown, in canvas CSS pixels; one-shot. */
+    takeDownPosition() {
+      const taken = downPos;
+      downPos = null;
+      return taken;
     },
     /** True while the pointer is held down (driving or click-rescuing). */
     isPointerDown() {
