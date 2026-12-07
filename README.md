@@ -22,6 +22,7 @@ clock — runs out, and bring them home.
 | E or Space | Rescue the crew in range (hold position 1.2 s) |
 | Dock at Haven Station | Refuel, 1 credit per second |
 | P / Esc | Pause · M mute |
+| ? button (top right) / H | Open the help panel any time — the game waits while it is open |
 
 - **Rescue** a crew: fly within range, press E, hold the beam. Each world pays
   SALVAGE (120–180) and credits — farther worlds pay more — and brings its
